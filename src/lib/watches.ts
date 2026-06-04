@@ -1,5 +1,3 @@
-import { NextResponse } from 'next/server';
-
 export interface Watch {
   id: string;
   name: string;
@@ -10,7 +8,7 @@ export interface Watch {
   style: string;
 }
 
-const watches: Watch[] = [
+export const watches: Watch[] = [
   {
     id: "1",
     name: "Tourbillon Volant",
@@ -39,7 +37,3 @@ const watches: Watch[] = [
     style: "contrast-125"
   }
 ];
-
-export async function GET() {
-  return NextResponse.json(watches);
-}

@@ -18,21 +18,13 @@ export default function Atmosphere() {
     };
 
     try {
-      const res = await fetch("/api/appointments", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
-
-      if (res.ok) {
-        setStatus("success");
-        setTimeout(() => {
-          setIsModalOpen(false);
-          setStatus("idle");
-        }, 3000);
-      } else {
-        setStatus("error");
-      }
+      // Simulate API call
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      setStatus("success");
+      setTimeout(() => {
+        setIsModalOpen(false);
+        setStatus("idle");
+      }, 3000);
     } catch {
       setStatus("error");
     }

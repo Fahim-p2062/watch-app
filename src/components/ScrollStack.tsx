@@ -5,7 +5,9 @@ import Lenis from 'lenis';
 import './ScrollStack.css';
 
 export const ScrollStackItem = ({ children, itemClassName = '' }: { children: ReactNode; itemClassName?: string }) => (
-  <div className={`scroll-stack-card ${itemClassName}`.trim()}>{children}</div>
+  <div className="scroll-stack-card-wrapper">
+    <div className={`scroll-stack-card ${itemClassName}`.trim()}>{children}</div>
+  </div>
 );
 
 interface ScrollStackProps {
@@ -104,10 +106,11 @@ const ScrollStack = ({
 
     const endElementTop = endElement ? getElementOffset(endElement) : 0;
 
-    cardsRef.current.forEach((card, i) => {
+    cardsRef.current.forEach((wrapper, i) => {
+      const card = wrapper.querySelector('.scroll-stack-card') as HTMLElement;
       if (!card) return;
 
-      const cardTop = getElementOffset(card);
+      const cardTop = getElementOffset(wrapper);
       const triggerStart = cardTop - stackPositionPx - itemStackDistance * i;
       const triggerEnd = cardTop - scaleEndPositionPx;
       const pinStart = cardTop - stackPositionPx - itemStackDistance * i;
@@ -135,17 +138,7 @@ const ScrollStack = ({
         }
       }
 
-      let translateY = 0;
-      const isPinned = scrollTop >= pinStart && scrollTop <= pinEnd;
-
-      if (isPinned) {
-        translateY = scrollTop - cardTop + stackPositionPx + itemStackDistance * i;
-      } else if (scrollTop > pinEnd) {
-        translateY = pinEnd - cardTop + stackPositionPx + itemStackDistance * i;
-      }
-
       const newTransform = {
-        translateY: Math.round(translateY * 100) / 100,
         scale: Math.round(scale * 1000) / 1000,
         rotation: Math.round(rotation * 100) / 100,
         blur: Math.round(blur * 100) / 100
@@ -154,13 +147,12 @@ const ScrollStack = ({
       const lastTransform = lastTransformsRef.current.get(i);
       const hasChanged =
         !lastTransform ||
-        Math.abs(lastTransform.translateY - newTransform.translateY) > 0.1 ||
         Math.abs(lastTransform.scale - newTransform.scale) > 0.001 ||
         Math.abs(lastTransform.rotation - newTransform.rotation) > 0.1 ||
         Math.abs(lastTransform.blur - newTransform.blur) > 0.1;
 
       if (hasChanged) {
-        const transform = `translate3d(0, ${newTransform.translateY}px, 0) scale(${newTransform.scale}) rotate(${newTransform.rotation}deg)`;
+        const transform = `scale(${newTransform.scale}) rotate(${newTransform.rotation}deg)`;
         const filter = newTransform.blur > 0 ? `blur(${newTransform.blur}px)` : '';
 
         card.style.transform = transform;
@@ -205,28 +197,27 @@ const ScrollStack = ({
     // If useWindowScroll is true and we already have a global Lenis, we can actually just tap into window scroll events directly.
     // However, the component relies on lenis.raf, so we'll init it.
     if (useWindowScroll) {
-      const lenis = new Lenis({
-        duration: 1.2,
-        easing: t => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-        smoothWheel: true,
-        touchMultiplier: 2,
-        infinite: false,
-        wheelMultiplier: 1,
-        lerp: 0.1,
-        syncTouch: true,
-        syncTouchLerp: 0.075
-      });
-
-      lenis.on('scroll', handleScroll);
-
-      const raf = (time: number) => {
-        lenis.raf(time);
-        animationFrameRef.current = requestAnimationFrame(raf);
+      // Since we already have a global Lenis on window, creating another one causes severe jitter.
+      // We will just tap into the native smooth scroll events driven by the global Lenis.
+      let ticking = false;
+      const onScroll = () => {
+        if (!ticking) {
+          animationFrameRef.current = requestAnimationFrame(() => {
+            handleScroll();
+            ticking = false;
+          });
+          ticking = true;
+        }
       };
-      animationFrameRef.current = requestAnimationFrame(raf);
 
-      lenisRef.current = lenis;
-      return lenis;
+      window.addEventListener('scroll', onScroll, { passive: true });
+      
+      // We return a mock "destroy" function to keep the cleanup clean
+      const cleanup = {
+        destroy: () => window.removeEventListener('scroll', onScroll)
+      };
+      lenisRef.current = cleanup;
+      return cleanup;
     } else {
       const scroller = scrollerRef.current;
       if (!scroller) return;
@@ -235,17 +226,16 @@ const ScrollStack = ({
         wrapper: scroller,
         content: scroller.querySelector('.scroll-stack-inner') as HTMLElement,
         duration: 1.2,
-        easing: t => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+        easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
         smoothWheel: true,
         touchMultiplier: 2,
         infinite: false,
-        gestureOrientationHandler: true,
         normalizeWheel: true,
         wheelMultiplier: 1,
         lerp: 0.1,
         syncTouch: true,
         syncTouchLerp: 0.075,
-      });
+      } as any);
 
       lenis.on('scroll', handleScroll);
 
@@ -264,27 +254,33 @@ const ScrollStack = ({
     const scroller = scrollerRef.current;
     if (!scroller) return;
 
-    const cards = Array.from(
+    const wrappers = Array.from(
       useWindowScroll
-        ? document.querySelectorAll('.scroll-stack-card')
-        : scroller.querySelectorAll('.scroll-stack-card')
+        ? document.querySelectorAll('.scroll-stack-card-wrapper')
+        : scroller.querySelectorAll('.scroll-stack-card-wrapper')
     ) as HTMLElement[];
 
-    cardsRef.current = cards;
+    cardsRef.current = wrappers;
     const transformsCache = lastTransformsRef.current;
 
-    cards.forEach((card, i) => {
-      if (i < cards.length - 1) {
-        card.style.marginBottom = `${itemDistance}px`;
+    const { containerHeight } = getScrollData();
+    const stackPositionPx = parsePercentage(stackPosition, containerHeight);
+
+    wrappers.forEach((wrapper, i) => {
+      const card = wrapper.querySelector('.scroll-stack-card') as HTMLElement;
+      if (!card) return;
+      
+      if (i < wrappers.length - 1) {
+        wrapper.style.marginBottom = `${itemDistance}px`;
       }
       card.style.willChange = 'transform, filter';
       card.style.transformOrigin = 'top center';
       card.style.backfaceVisibility = 'hidden';
-      card.style.transform = 'translateZ(0)';
-      card.style.webkitTransform = 'translateZ(0)';
-      card.style.perspective = '1000px';
-      card.style.webkitPerspective = '1000px';
       card.style.zIndex = String(i + 1);
+      
+      // Use native CSS sticky positioning to completely eliminate scroll jitter
+      card.style.position = 'sticky';
+      card.style.top = `${stackPositionPx + itemStackDistance * i}px`;
     });
 
     setupLenis();

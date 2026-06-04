@@ -1,29 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import type { Watch } from "@/app/api/watches/route";
+import { watches } from "@/lib/watches";
 import ScrollStack, { ScrollStackItem } from "./ScrollStack";
 
 export default function Collection() {
-  const [watches, setWatches] = useState<Watch[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    async function fetchWatches() {
-      try {
-        const res = await fetch("/api/watches");
-        if (res.ok) {
-          const data = await res.json();
-          setWatches(data);
-        }
-      } catch (error) {
-        console.error("Failed to fetch watches", error);
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchWatches();
-  }, []);
+  // Using static watches directly
+  const loading = false;
 
   return (
     <section className="py-32 bg-surface border-y border-hairline-gold relative" id="collections-section">
